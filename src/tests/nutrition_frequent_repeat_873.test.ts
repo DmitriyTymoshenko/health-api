@@ -12,6 +12,8 @@ import express from 'express'
 const nutritionRouter = require('../../routes/nutrition')
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const foodsRouter = require('../../routes/foods')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { todayKyiv, addDaysToKyivDay } = require('../../lib/kyiv-day')
 
 type Doc = Record<string, any>
 
@@ -64,13 +66,16 @@ function makeNutritionApp(nutritionLog: Doc[]) {
 }
 
 describe('GET /api/nutrition/frequent (#873 Частина 2а)', () => {
+  // Dates are relative to today (Kyiv) so the fixture never rots out of the
+  // route's default 90-day window (#2794 — hardcoded Sept dates broke on 01.12).
+  const D = (daysAgo: number) => addDaysToKyivDay(todayKyiv(), -daysAgo)
   const LOGS: Doc[] = [
     // Valio Pro Feel logged 3x — must rank #1, matching the live ticket premise
     // ("Valio Pro Feel 11x") over a food logged once.
-    { date: '2026-09-01', meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 175, kcal: 119, protein_g: 14.9, fat_g: 0.35, carbs_g: 13.1 },
-    { date: '2026-09-05', meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 175, kcal: 119, protein_g: 14.9, fat_g: 0.35, carbs_g: 13.1 },
-    { date: '2026-09-10', meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 200, kcal: 136, protein_g: 17, fat_g: 0.4, carbs_g: 15 }, // most RECENT — its portion is the "last used"
-    { date: '2026-09-02', meal_type: 'breakfast', food_name: 'Банан', amount_g: 118, kcal: 105, protein_g: 1.3, fat_g: 0.4, carbs_g: 27 },
+    { date: D(30), meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 175, kcal: 119, protein_g: 14.9, fat_g: 0.35, carbs_g: 13.1 },
+    { date: D(20), meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 175, kcal: 119, protein_g: 14.9, fat_g: 0.35, carbs_g: 13.1 },
+    { date: D(10), meal_type: 'snack', food_name: 'Valio Pro Feel', amount_g: 200, kcal: 136, protein_g: 17, fat_g: 0.4, carbs_g: 15 }, // most RECENT — its portion is the "last used"
+    { date: D(25), meal_type: 'breakfast', food_name: 'Банан', amount_g: 118, kcal: 105, protein_g: 1.3, fat_g: 0.4, carbs_g: 27 },
   ]
 
   it('ranks by REAL frequency (count of nutrition_log rows), never a stored use_count', async () => {
@@ -85,10 +90,10 @@ describe('GET /api/nutrition/frequent (#873 Частина 2а)', () => {
     const app = makeNutritionApp(LOGS)
     const res = await request(app).get('/api/nutrition/frequent')
     const valio = res.body.find((f: Doc) => f.food_name === 'Valio Pro Feel')
-    // Most recent (2026-09-10) logged 200g/136kcal, not the earlier 175g/119kcal.
+    // Most recent (10 days ago) logged 200g/136kcal, not the earlier 175g/119kcal.
     expect(valio.last_amount_g).toBe(200)
     expect(valio.last_kcal).toBe(136)
-    expect(valio.last_date).toBe('2026-09-10')
+    expect(valio.last_date).toBe(D(10))
   })
 
   it('respects a `days` window — old entries outside it are excluded', async () => {
