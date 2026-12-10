@@ -3,6 +3,3 @@ dist/
 uploads/
 *.log
 server.log
-
-# stray empty sqlite file created 2026-12-07, unreferenced; keeps nested-deploy clean-tree check green
-/data.db
